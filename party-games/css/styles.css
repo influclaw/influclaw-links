@@ -2218,3 +2218,46 @@ html, body {
   pointer-events: auto;
 }
 .rv-replay.is-playing { background: var(--accent-2); color: #fff; }
+
+/* ---------- ¿Quién soy? ---------- */
+.game-card.quiensoy { border-color: rgba(250, 204, 21, 0.5); }
+#view-quiensoy { padding-left: 0; padding-right: 0; }
+.qs-setup { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 0 16px; }
+.qs-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 0 24px; }
+.qs-card { background: var(--bg-card); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.qs-card--random { border-color: rgba(250, 204, 21, 0.4); }
+.qs-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.qs-card-head h3 { margin: 0; font-family: "Nunito", var(--font); font-weight: 900; font-size: 1.15rem; }
+.qs-muted { color: var(--muted); font-size: 0.8rem; }
+.qs-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 12px; }
+.qs-check { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; padding: 4px 0; }
+.qs-check input { width: 18px; height: 18px; accent-color: #facc15; flex-shrink: 0; }
+.qs-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qs-mini { padding: 8px 12px; font-size: 0.85rem; }
+.qs-go { flex: 1; min-width: 120px; }
+.qs-range label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.9rem; }
+.qs-range input { width: 84px; padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); background: var(--bg-elevated); color: var(--text); font-size: 1rem; font-weight: 800; }
+.qs-label { color: var(--muted); font-size: 0.85rem; margin: 16px 4px 8px; font-weight: 700; }
+.qs-topics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.qs-topic { display: flex; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); background: var(--bg-card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.qs-topic:active { transform: scale(0.98); }
+.qs-topic-icon { font-size: 1.3rem; }
+.qs-topic-name { flex: 1; font-weight: 800; font-size: 0.88rem; line-height: 1.15; }
+.qs-topic-n { color: var(--muted); font-size: 0.72rem; }
+
+.qs-play { position: fixed; inset: 0; z-index: 50; background: #0f0f14; }
+.qs-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+@media (orientation: portrait) {
+  /* iPhone no deja bloquear la orientación: giramos la escena */
+  .qs-stage { width: 100vh; height: 100vw; inset: auto; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) rotate(90deg); transform-origin: center;
+    width: 100dvh; height: 100dvw;
+    padding: max(16px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)); }
+}
+.qs-wordbox { position: absolute; left: 6%; right: 6%; top: 16%; bottom: 22%; display: flex; align-items: center; justify-content: center; }
+.qs-word { font-family: "Nunito", var(--font); font-weight: 900; color: #fff; text-align: center; line-height: 1.05; overflow-wrap: break-word; hyphens: auto; max-width: 100%; }
+.qs-tag { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 0.85rem; font-weight: 800; white-space: nowrap; }
+.qs-exit { position: absolute; top: 10px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,0.1); color: var(--text); font-size: 1.2rem; cursor: pointer; }
+.qs-next { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 12px 34px; border-radius: 999px; border: none; background: #facc15; color: #0f0f14; font-family: "Nunito", var(--font); font-weight: 900; font-size: 1.1rem; cursor: pointer; }
+.qs-next:active { transform: translateX(-50%) scale(0.96); }

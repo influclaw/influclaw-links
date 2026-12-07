@@ -68,6 +68,17 @@
       pad: 3,
       noCards: true,
     },
+    quiensoy: {
+      id: "quiensoy",
+      name: "¿Quién soy?",
+      short: "Cada uno en su móvil · palabra en la frente",
+      icon: "assets/icon-quiensoy.webp",
+      className: "quiensoy",
+      count: 0,
+      path: "quiensoy",
+      pad: 3,
+      noCards: true,
+    },
     reves: {
       id: "reves",
       name: "Al Revés",
@@ -258,6 +269,22 @@
       </ol>
       <p class="meta">Consejo: si das pistas muy claras ayudas al impostor; si son muy raras, pareces tú el impostor.</p>
     `,
+    quiensoy: `
+      <p class="meta">3+ jugadores · cada uno con su móvil · 10–30 min</p>
+      <h4>🤔 Cómo se juega</h4>
+      <ol>
+        <li>Cada jugador abre esta página en <strong>su</strong> móvil y elige el mismo tema (o el que quiera).</li>
+        <li>Sin mirar, se pone el móvil en la frente con la pantalla hacia fuera: todos ven quién es, menos él.</li>
+        <li>Por turnos, cada uno hace preguntas de sí o no: “¿Soy una persona real?”, “¿Soy mujer?”, “¿Salgo en la tele?”…</li>
+        <li>Si te dicen que sí, sigues preguntando; si es que no, pasa el turno.</li>
+        <li>Gana quien adivine primero. Cuando aciertes, toca <strong>Otra</strong> para seguir.</li>
+      </ol>
+      <h4>📱 En el móvil</h4>
+      <ol>
+        <li>Elige un tema, <strong>Aleatorio</strong> (marcando qué temas entran) o <strong>Números</strong> (eliges el rango).</li>
+        <li>La palabra sale en grande y en horizontal. <strong>🔄 Otra</strong> saca otra sin repetir; <strong>✕</strong> para salir.</li>
+      </ol>
+    `,
     reves: `
       <p class="meta">1+ jugadores · lo que dure la risa · micrófono</p>
       <h4>🎤 Cómo se juega</h4>
@@ -319,6 +346,7 @@
     fastfriends: $("#view-fastfriends"),
     impostor: $("#view-impostor"),
     reves: $("#view-reves"),
+    quiensoy: $("#view-quiensoy"),
   };
 
   function showView(name) {
@@ -1587,6 +1615,8 @@
       renderFastFriends();
     } else if (currentGameId === "impostor") {
       openImpostor();
+    } else if (currentGameId === "quiensoy") {
+      openQuienSoy();
     } else if (currentGameId === "reves") {
       openReves();
     } else {
@@ -2279,6 +2309,212 @@
   }
 
   // ---------- wire UI ----------
+  // ---------- ¿Quién soy? (cada uno en su móvil) ----------
+  const QS_KEY = "pg_quiensoy_v1";
+  const qs = { data: null, cfg: null, mode: null, bags: {}, last: null };
+
+  function qsLoadCfg() {
+    let c = {};
+    try { c = JSON.parse(localStorage.getItem(QS_KEY) || "{}") || {}; } catch (_) {}
+    if (!Array.isArray(c.off)) c.off = [];
+    if (!Number.isFinite(c.min)) c.min = 1;
+    if (!Number.isFinite(c.max)) c.max = 100;
+    qs.cfg = c;
+  }
+  function qsSaveCfg() {
+    try { localStorage.setItem(QS_KEY, JSON.stringify(qs.cfg)); } catch (_) {}
+  }
+  function qsShuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  async function qsEnsureData() {
+    if (qs.data) return true;
+    try {
+      const r = await fetch("assets/quiensoy.json?v=1");
+      qs.data = await r.json();
+      return true;
+    } catch (_) {
+      toast("No se han podido cargar las palabras", 2500);
+      return false;
+    }
+  }
+
+  function qsRenderSetup() {
+    const list = $("#qs-topics");
+    const rnd = $("#qs-random-list");
+    list.innerHTML = "";
+    rnd.innerHTML = "";
+    for (const [key, t] of Object.entries(qs.data)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "qs-topic";
+      b.innerHTML = `<span class="qs-topic-icon">${t.icon}</span><span class="qs-topic-name">${t.name}</span><span class="qs-topic-n">${t.words.length}</span>`;
+      b.addEventListener("click", () => qsStart({ type: "topic", key }));
+      list.appendChild(b);
+
+      const lab = document.createElement("label");
+      lab.className = "qs-check";
+      const on = !qs.cfg.off.includes(key);
+      lab.innerHTML = `<input type="checkbox" ${on ? "checked" : ""} data-key="${key}"/><span>${t.icon} ${t.name}</span>`;
+      lab.querySelector("input").addEventListener("change", (e) => {
+        const k = e.target.dataset.key;
+        qs.cfg.off = qs.cfg.off.filter((x) => x !== k);
+        if (!e.target.checked) qs.cfg.off.push(k);
+        qsSaveCfg();
+        qsRenderRandomCount();
+      });
+      rnd.appendChild(lab);
+    }
+    $("#qs-min").value = qs.cfg.min;
+    $("#qs-max").value = qs.cfg.max;
+    qsRenderRandomCount();
+  }
+  function qsRandomKeys() {
+    return Object.keys(qs.data).filter((k) => !qs.cfg.off.includes(k));
+  }
+  function qsRenderRandomCount() {
+    const keys = qsRandomKeys();
+    const n = keys.reduce((a, k) => a + qs.data[k].words.length, 0);
+    $("#qs-random-count").textContent = `${keys.length} temas · ${n} palabras`;
+    $("#btn-qs-random").disabled = keys.length === 0;
+  }
+
+  function qsBagId(mode) {
+    if (mode.type === "topic") return "t:" + mode.key;
+    if (mode.type === "random") return "r:" + qsRandomKeys().join(",");
+    return "n:" + mode.min + "-" + mode.max;
+  }
+  function qsFill(mode) {
+    if (mode.type === "numbers") {
+      const out = [];
+      const span = mode.max - mode.min + 1;
+      if (span <= 5000) {
+        for (let i = mode.min; i <= mode.max; i++) out.push(String(i));
+        return qsShuffle(out);
+      }
+      return null; // rango enorme: sorteo directo
+    }
+    const keys = mode.type === "topic" ? [mode.key] : qsRandomKeys();
+    const out = [];
+    for (const k of keys) for (const w of qs.data[k].words) out.push({ w, k });
+    return qsShuffle(out);
+  }
+  function qsNext() {
+    const mode = qs.mode;
+    if (!mode) return;
+    const id = qsBagId(mode);
+    let bag = qs.bags[id];
+    if (!bag || !bag.length) {
+      bag = qsFill(mode);
+      // evita repetir justo la última al rebarajar
+      if (bag && bag.length > 1 && qs.last) {
+        const lw = bag[bag.length - 1];
+        if ((lw.w || lw) === qs.last) bag.unshift(bag.pop());
+      }
+      qs.bags[id] = bag;
+    }
+    let word, topic = null;
+    if (bag === null) {
+      word = String(mode.min + Math.floor(Math.random() * (mode.max - mode.min + 1)));
+    } else {
+      const it = bag.pop();
+      if (typeof it === "string") word = it;
+      else { word = it.w; topic = it.k; }
+    }
+    qs.last = word;
+    const el = $("#qs-word");
+    el.textContent = word;
+    const tag = $("#qs-tag");
+    if (mode.type === "numbers") tag.textContent = `🔢 ${mode.min}–${mode.max}`;
+    else if (topic) tag.textContent = `${qs.data[topic].icon} ${qs.data[topic].name}`;
+    else tag.textContent = "";
+    qsFit();
+  }
+  function qsFit() {
+    const el = $("#qs-word");
+    const box = $("#qs-wordbox");
+    if (!el || !box) return;
+    let size = 160;
+    el.style.fontSize = size + "px";
+    const bw = box.clientWidth, bh = box.clientHeight;
+    let guard = 0;
+    while ((el.scrollWidth > bw || el.scrollHeight > bh) && size > 18 && guard++ < 80) {
+      size -= 4;
+      el.style.fontSize = size + "px";
+    }
+  }
+
+  async function qsEnterLandscape() {
+    const root = document.documentElement;
+    try {
+      if (root.requestFullscreen && !document.fullscreenElement) await root.requestFullscreen({ navigationUI: "hide" });
+    } catch (_) {}
+    try {
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+    } catch (_) {}
+  }
+  function qsExitLandscape() {
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
+    try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (_) {}
+  }
+
+  function qsStart(mode) {
+    if (mode.type === "random" && !qsRandomKeys().length) return;
+    qs.mode = mode;
+    qsEnterLandscape();
+    $("#qs-setup").hidden = true;
+    $("#qs-play").hidden = false;
+    document.body.classList.add("qs-playing");
+    qsNext();
+    setTimeout(qsFit, 350);
+  }
+  function qsStop() {
+    qs.mode = null;
+    qsExitLandscape();
+    $("#qs-play").hidden = true;
+    $("#qs-setup").hidden = false;
+    document.body.classList.remove("qs-playing");
+  }
+
+  async function openQuienSoy() {
+    if (!qs.cfg) qsLoadCfg();
+    showView("quiensoy");
+    $("#qs-play").hidden = true;
+    $("#qs-setup").hidden = false;
+    if (await qsEnsureData()) qsRenderSetup();
+  }
+
+  function wireQuienSoy() {
+    $("#btn-qs-back").addEventListener("click", () => {
+      qsStop();
+      currentGameId = null;
+      showView("home");
+    });
+    $("#btn-qs-random").addEventListener("click", () => qsStart({ type: "random" }));
+    $("#btn-qs-numbers").addEventListener("click", () => {
+      let a = parseInt($("#qs-min").value, 10);
+      let b = parseInt($("#qs-max").value, 10);
+      if (!Number.isFinite(a)) a = 1;
+      if (!Number.isFinite(b)) b = 100;
+      if (b < a) [a, b] = [b, a];
+      a = Math.max(-1000000, a); b = Math.min(1000000, b);
+      qs.cfg.min = a; qs.cfg.max = b; qsSaveCfg();
+      qsStart({ type: "numbers", min: a, max: b });
+    });
+    $("#btn-qs-all").addEventListener("click", () => { qs.cfg.off = []; qsSaveCfg(); qsRenderSetup(); });
+    $("#btn-qs-none").addEventListener("click", () => { qs.cfg.off = Object.keys(qs.data || {}); qsSaveCfg(); qsRenderSetup(); });
+    $("#btn-qs-next").addEventListener("click", qsNext);
+    $("#btn-qs-exit").addEventListener("click", qsStop);
+    window.addEventListener("resize", () => { if (qs.mode) qsFit(); });
+    if (screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener("change", () => { if (qs.mode) setTimeout(qsFit, 200); });
+    }
+  }
+
   // ---------- Al Revés (reverse audio) ----------
   // WAV mudo corto: desbloquea el <audio> dentro del gesto de "parar" (iOS).
   const REVES_SILENCE =
@@ -2928,6 +3164,7 @@
     renderHome();
     wire();
     wireReves();
+    wireQuienSoy();
 
     const saved = loadState();
     if (saved && Number.isFinite(saved.fastfriendsLives)) {

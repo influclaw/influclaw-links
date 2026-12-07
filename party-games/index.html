@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=71" />
+  <link rel="stylesheet" href="css/styles.css?v=72" />
 </head>
 <body>
   <div id="app">
@@ -228,6 +228,52 @@
             <button class="btn-secondary" id="btn-imp-show-word" type="button">Revelar palabra (fin de partida)</button>
             <button class="btn-primary" id="btn-imp-again">Nueva ronda</button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAY: ¿Quién soy? -->
+    <section id="view-quiensoy" class="view">
+      <div id="qs-setup" class="qs-setup">
+        <header class="topbar play-topbar">
+          <button class="btn-icon" id="btn-qs-back" aria-label="Volver">&larr;</button>
+          <div class="play-meta">
+            <h2>&iquest;Qui&eacute;n soy?</h2>
+            <span class="counter">Elige tema</span>
+          </div>
+          <span class="topbar-spacer"></span>
+        </header>
+        <div class="qs-scroll">
+          <div class="qs-card qs-card--random">
+            <div class="qs-card-head">
+              <h3>🎲 Aleatorio</h3>
+              <span class="qs-muted" id="qs-random-count">—</span>
+            </div>
+            <div class="qs-checks" id="qs-random-list"></div>
+            <div class="qs-row">
+              <button type="button" class="btn-secondary qs-mini" id="btn-qs-all">Todos</button>
+              <button type="button" class="btn-secondary qs-mini" id="btn-qs-none">Ninguno</button>
+              <button type="button" class="btn-primary qs-go" id="btn-qs-random">Jugar aleatorio</button>
+            </div>
+          </div>
+          <div class="qs-card">
+            <div class="qs-card-head"><h3>🔢 N&uacute;meros</h3></div>
+            <div class="qs-row qs-range">
+              <label>De <input type="number" id="qs-min" inputmode="numeric" value="1" /></label>
+              <label>a <input type="number" id="qs-max" inputmode="numeric" value="100" /></label>
+              <button type="button" class="btn-primary qs-go" id="btn-qs-numbers">Jugar</button>
+            </div>
+          </div>
+          <p class="qs-label">O un tema concreto</p>
+          <div class="qs-topics" id="qs-topics"></div>
+        </div>
+      </div>
+      <div id="qs-play" class="qs-play" hidden>
+        <div class="qs-stage">
+          <span class="qs-tag" id="qs-tag"></span>
+          <div class="qs-wordbox" id="qs-wordbox"><span class="qs-word" id="qs-word"></span></div>
+          <button type="button" class="qs-exit" id="btn-qs-exit" aria-label="Salir">✕</button>
+          <button type="button" class="qs-next" id="btn-qs-next">🔄 Otra</button>
         </div>
       </div>
     </section>
@@ -542,6 +588,6 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="js/app.js?v=71"></script>
+  <script src="js/app.js?v=72"></script>
 </body>
 </html>
