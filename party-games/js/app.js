@@ -2286,7 +2286,7 @@
 
   const reves = { ctx: null, rec: null, stream: null, recSlot: null, chunks: [],
     buf: { orig: null, imit: null }, playing: null, t0: 0, tick: null,
-    audio: null, url: null, left: false };
+    audio: null, url: null, left: false, plays: { orig: 0, imit: 0 } };
 
   function revesCtx() {
     if (!reves.ctx) {
@@ -2518,6 +2518,14 @@
       toast("No se ha podido reproducir. Toca otra vez.", 2200);
       return;
     }
+    // +1 solo cuando la reproducción arranca. Parar (toggle) sale antes; si play() falla, no suma.
+    const countStart = () => {
+      if (!reves.playing || reves.playing.token !== token) return;
+      reves.plays[slot] += 1;
+      revesRender();
+    };
+    if (p && typeof p.then === "function") p.then(countStart, () => {});
+    else countStart();
     if (p && typeof p.catch === "function") {
       p.catch((err) => {
         if (!reves.playing || reves.playing.token !== token) return;
@@ -2586,6 +2594,8 @@
       });
       reves.buf[slot] = revesReverse(decoded);
       if (slot === "orig") reves.buf.imit = null; // nueva frase → imitación anterior ya no vale
+      reves.plays[slot] = 0;
+      if (slot === "orig") reves.plays.imit = 0;
       revesRender();
       if (slot === "imit" && !reves.left) revesPlay("imit"); // como la app: al parar, suena dada la vuelta
     } catch (e) {
@@ -2629,6 +2639,14 @@
       rp.textContent = p2 ? "⏹" : "▶";
       rp.classList.toggle("is-playing", p2);
     }
+    const paintPlays = (id, n) => {
+      const el = $(id);
+      if (!el) return;
+      el.hidden = !(n > 0);
+      el.textContent = n > 0 ? `🔁 ×${n}` : "";
+    };
+    paintPlays("#rv-play-count", reves.plays.orig);
+    paintPlays("#rv-imit-count", reves.plays.imit);
   }
 
   function openReves() {

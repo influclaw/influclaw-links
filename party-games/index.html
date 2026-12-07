@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=70" />
+  <link rel="stylesheet" href="css/styles.css?v=71" />
 </head>
 <body>
   <div id="app">
@@ -251,12 +251,14 @@
         </button>
         <button type="button" class="rv-zone rv-zone--play is-disabled" id="rv-play">
           <span class="rv-step">2</span>
+          <span class="rv-plays" id="rv-play-count" hidden></span>
           <span class="rv-icon" id="rv-play-icon">▶</span>
           <span class="rv-label" id="rv-play-label">Escuchar al rev&eacute;s</span>
           <span class="rv-sub" id="rv-play-sub">Primero graba algo arriba</span>
         </button>
         <div role="button" tabindex="0" class="rv-zone rv-zone--imit is-disabled" id="rv-imit">
           <span class="rv-step">3</span>
+          <span class="rv-plays" id="rv-imit-count" hidden></span>
           <span class="rv-icon" id="rv-imit-icon">🦜</span>
           <span class="rv-label" id="rv-imit-label">Imitar</span>
           <span class="rv-sub" id="rv-imit-sub">Copia lo que o&iacute;ste al rev&eacute;s</span>
@@ -540,6 +542,6 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="js/app.js?v=70"></script>
+  <script src="js/app.js?v=71"></script>
 </body>
 </html>
