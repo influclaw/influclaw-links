@@ -2280,8 +2280,13 @@
 
   // ---------- wire UI ----------
   // ---------- Al Revés (reverse audio) ----------
+  // WAV mudo corto: desbloquea el <audio> dentro del gesto de "parar" (iOS).
+  const REVES_SILENCE =
+    "data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+
   const reves = { ctx: null, rec: null, stream: null, recSlot: null, chunks: [],
-    buf: { orig: null, imit: null }, playing: null, t0: 0, tick: null };
+    buf: { orig: null, imit: null }, playing: null, t0: 0, tick: null,
+    audio: null, url: null, left: false };
 
   function revesCtx() {
     if (!reves.ctx) {
@@ -2292,9 +2297,80 @@
     return reves.ctx;
   }
 
+  // iOS 16.4+: sin esto, tras getUserMedia la ruta se queda en el auricular.
+  function revesSession(type) {
+    try {
+      const session = navigator.audioSession;
+      if (session && "type" in session) session.type = type;
+    } catch (_) {}
+  }
+
+  function revesReleaseMic() {
+    const stream = reves.stream;
+    reves.stream = null;
+    if (!stream) return;
+    stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+  }
+
   function revesFmt(sec) {
     const s = Math.max(0, Math.floor(sec));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function revesEnsureAudio() {
+    if (reves.audio) return reves.audio;
+    const a = document.createElement("audio");
+    a.setAttribute("playsinline", "true");
+    a.setAttribute("webkit-playsinline", "true");
+    a.playsInline = true;
+    a.preload = "auto";
+    a.volume = 1;
+    a.setAttribute("aria-hidden", "true");
+    a.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;opacity:0;pointer-events:none";
+    document.body.appendChild(a);
+    reves.audio = a;
+    return a;
+  }
+
+  // El <audio>.play() de después de decodificar ya no está en el gesto.
+  function revesArm() {
+    if (reves.playing) return;
+    const audio = revesEnsureAudio();
+    try {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.muted = false;
+      audio.volume = 1;
+      audio.src = REVES_SILENCE;
+      const p = audio.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (_) {}
+  }
+
+  function revesNormalize(buf) {
+    let peak = 0;
+    const chans = [];
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const data = buf.getChannelData(c);
+      chans.push(data);
+      for (let i = 0; i < data.length; i++) {
+        const a = data[i] < 0 ? -data[i] : data[i];
+        if (a > peak) peak = a;
+      }
+    }
+    // Pico ≈ 0.95. Tope x8 para no disparar el ruido de una toma casi muda.
+    if (!(peak > 0) || !Number.isFinite(peak)) return;
+    const gain = Math.min(8, 0.95 / peak);
+    if (gain === 1) return;
+    for (let c = 0; c < chans.length; c++) {
+      const data = chans[c];
+      for (let i = 0; i < data.length; i++) {
+        let v = data[i] * gain;
+        if (v > 1) v = 1;
+        else if (v < -1) v = -1;
+        data[i] = v;
+      }
+    }
   }
 
   function revesReverse(buf) {
@@ -2305,32 +2381,151 @@
       const dst = out.getChannelData(c);
       for (let i = 0, n = src.length; i < n; i++) dst[i] = src[n - 1 - i];
     }
+    revesNormalize(out);
     return out;
   }
 
-  function revesStopPlay() {
-    if (reves.playing) {
-      try { reves.playing.src.onended = null; reves.playing.src.stop(); } catch (_) {}
-      reves.playing = null;
+  function revesWav(buf) {
+    const channels = buf.numberOfChannels;
+    const rate = buf.sampleRate;
+    const frames = buf.length;
+    const block = channels * 2;
+    const dataSize = frames * block;
+    const ab = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(ab);
+    const ws = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    ws(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    ws(8, "WAVE");
+    ws(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, channels, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * block, true);
+    view.setUint16(32, block, true);
+    view.setUint16(34, 16, true);
+    ws(36, "data");
+    view.setUint32(40, dataSize, true);
+    const chans = [];
+    for (let c = 0; c < channels; c++) chans.push(buf.getChannelData(c));
+    let off = 44;
+    for (let i = 0; i < frames; i++) {
+      for (let c = 0; c < channels; c++) {
+        let s = chans[c][i];
+        if (s > 1) s = 1;
+        else if (s < -1) s = -1;
+        let n = Math.round(s < 0 ? s * 32768 : s * 32767);
+        if (n > 32767) n = 32767;
+        else if (n < -32768) n = -32768;
+        view.setInt16(off, n, true);
+        off += 2;
+      }
     }
+    return new Blob([new Uint8Array(ab)], { type: "audio/wav" });
+  }
+
+  function revesRevokeUrl() {
+    if (!reves.url) return;
+    const url = reves.url;
+    reves.url = null;
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }
+
+  function revesHaltAudio() {
+    const audio = reves.audio;
+    if (!audio) return;
+    try {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
+    } catch (_) {}
+  }
+
+  function revesStopPlay() {
+    const was = reves.playing;
+    reves.playing = null;
+    // Si solo estaba el silencio de revesArm, no pausar: ese play() desbloquea iOS.
+    if (was) revesHaltAudio();
+    revesRevokeUrl();
     revesRender();
   }
 
   function revesPlay(slot) {
     const buf = reves.buf[slot];
-    if (!buf) return;
+    if (!buf || reves.left) return;
     const wasSame = reves.playing && reves.playing.slot === slot;
-    revesStopPlay();
-    if (wasSame) return; // toggle off
-    const ctx = revesCtx();
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(ctx.destination);
-    src.onended = () => {
-      if (reves.playing && reves.playing.src === src) { reves.playing = null; revesRender(); }
+    const was = reves.playing;
+    reves.playing = null;
+    if (was) revesHaltAudio();
+    revesRender();
+    if (wasSame) {
+      revesRevokeUrl();
+      return; // toggle off
+    }
+
+    // El micro activo deja iOS en modo llamada (auricular, muy bajo).
+    revesReleaseMic();
+    revesCtx();
+    revesSession("playback");
+
+    let url;
+    try {
+      url = URL.createObjectURL(revesWav(buf));
+    } catch (_) {
+      toast("No se ha podido reproducir", 2200);
+      return;
+    }
+    const prev = reves.url;
+    reves.url = url;
+    const token = {};
+    let audio;
+    try {
+      audio = revesEnsureAudio();
+      audio.onended = null;
+      audio.onerror = null;
+      audio.muted = false;
+      audio.volume = 1;
+      audio.playsInline = true;
+      audio.src = url;
+    } catch (_) {
+      reves.url = prev;
+      try { URL.revokeObjectURL(url); } catch (_) {}
+      toast("No se ha podido reproducir", 2200);
+      return;
+    }
+    // Revocar el blob anterior cuando el elemento ya no lo usa.
+    if (prev && prev !== url) {
+      try { URL.revokeObjectURL(prev); } catch (_) {}
+    }
+    reves.playing = { slot, token };
+    const finish = () => {
+      if (!reves.playing || reves.playing.token !== token) return;
+      revesStopPlay();
     };
-    reves.playing = { slot, src };
-    src.start();
+    audio.onended = () => {
+      if (!reves.playing || reves.playing.token !== token) return;
+      // ended del silencio de desbloqueo, si llega con el wav recién puesto
+      if (Number.isFinite(audio.duration) && audio.duration > 0.25 && audio.currentTime < 0.05) return;
+      finish();
+    };
+    audio.onerror = finish;
+    let p;
+    try {
+      p = audio.play();
+    } catch (_) {
+      finish();
+      toast("No se ha podido reproducir. Toca otra vez.", 2200);
+      return;
+    }
+    if (p && typeof p.catch === "function") {
+      p.catch((err) => {
+        if (!reves.playing || reves.playing.token !== token) return;
+        revesStopPlay();
+        if (err && err.name === "AbortError") return;
+        toast("No se ha podido reproducir. Toca otra vez.", 2200);
+      });
+    }
     revesRender();
   }
 
@@ -2341,11 +2536,14 @@
       return;
     }
     revesCtx(); // unlock audio on this tap (iOS)
+    revesSession("play-and-record");
     try {
       reves.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       });
     } catch (e) {
+      revesReleaseMic();
+      revesSession("playback");
       toast("Sin permiso de micrófono. Actívalo en los ajustes del navegador.", 3000);
       return;
     }
@@ -2370,8 +2568,9 @@
 
   async function revesFinishRec(slot) {
     const rec = reves.rec;
-    if (reves.stream) reves.stream.getTracks().forEach((t) => t.stop());
-    reves.stream = null;
+    revesReleaseMic();
+    // Salir del modo llamada mientras se decodifica, antes de reproducir.
+    revesSession("playback");
     reves.rec = null;
     reves.recSlot = null;
     const blob = new Blob(reves.chunks, { type: (rec && rec.mimeType) || "audio/webm" });
@@ -2388,7 +2587,7 @@
       reves.buf[slot] = revesReverse(decoded);
       if (slot === "orig") reves.buf.imit = null; // nueva frase → imitación anterior ya no vale
       revesRender();
-      if (slot === "imit") revesPlay("imit"); // como la app: al parar, suena dada la vuelta
+      if (slot === "imit" && !reves.left) revesPlay("imit"); // como la app: al parar, suena dada la vuelta
     } catch (e) {
       toast("No se ha podido procesar el audio", 2500);
     }
@@ -2433,14 +2632,20 @@
   }
 
   function openReves() {
+    reves.left = false;
     showView("reves");
     revesRender();
   }
 
   function closeReves() {
+    reves.left = true;
     revesStopRec();
     revesStopPlay();
-    if (reves.stream) { reves.stream.getTracks().forEach((t) => t.stop()); reves.stream = null; }
+    if (reves.audio) {
+      try { reves.audio.pause(); } catch (_) {}
+    }
+    revesReleaseMic();
+    revesSession("playback");
     currentGameId = null;
     showView("home");
   }
@@ -2456,7 +2661,10 @@
     });
     $("#rv-imit").addEventListener("click", (e) => {
       if (e.target && e.target.id === "rv-imit-replay") return;
-      if (reves.recSlot === "imit") revesStopRec();
+      if (reves.recSlot === "imit") {
+        revesStopRec();
+        revesArm();
+      }
       else if (!reves.recSlot && reves.buf.orig) revesStartRec("imit");
     });
     $("#rv-imit-replay").addEventListener("click", (e) => {
