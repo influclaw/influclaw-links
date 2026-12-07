@@ -2313,7 +2313,7 @@
   const QS_KEY = "pg_quiensoy_v1";
   const qs = { data: null, cfg: null, mode: null, bags: {}, last: null, custom: [], pending: null };
   const QS_CUSTOM_KEY = "pg_quiensoy_custom_v1";
-  const QS_PROMPT = (tema) => `Genera una lista de 100 elementos para el juego "¿Quién soy?" (el de ponerse un nombre en la frente y adivinarlo con preguntas de sí o no).
+  const QS_PROMPT = (tema) => `Genera una lista de hasta 100 elementos para el juego "¿Quién soy?" (el de ponerse un nombre en la frente y adivinarlo con preguntas de sí o no).
 
 TEMA: ${tema || "[escribe aquí el tema]"}
 
@@ -2694,7 +2694,10 @@ Shrek, Bob Esponja, Harry Potter, Pikachu, Mario, Elsa, Goku`;
     const promptBox = $("#qs-prompt");
     const syncPrompt = () => { promptBox.value = QS_PROMPT($("#qs-ai-topic").value.trim()); };
     syncPrompt();
-    $("#qs-ai-topic").addEventListener("input", syncPrompt);
+    $("#qs-ai-topic").addEventListener("input", () => {
+      syncPrompt();
+      $("#qs-custom-name").value = $("#qs-ai-topic").value; // arriba → abajo; abajo es editable sin tocar arriba
+    });
     $("#btn-qs-copy-prompt").addEventListener("click", async () => {
       syncPrompt();
       try { await navigator.clipboard.writeText(promptBox.value); toast("Prompt copiado · pégalo en tu IA"); }
