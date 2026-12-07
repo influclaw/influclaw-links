@@ -2514,7 +2514,7 @@ Shrek, Bob Esponja, Harry Potter, Pikachu, Mario, Elsa, Goku`;
   async function qsEnsureData() {
     if (qs.data) return true;
     try {
-      const r = await fetch("assets/quiensoy.json?v=1");
+      const r = await fetch("assets/quiensoy.json?v=2");
       qs.data = await r.json();
       return true;
     } catch (_) {
