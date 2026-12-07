@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=68" />
+  <link rel="stylesheet" href="css/styles.css?v=69" />
 </head>
 <body>
   <div id="app">
@@ -228,6 +228,39 @@
             <button class="btn-secondary" id="btn-imp-show-word" type="button">Revelar palabra (fin de partida)</button>
             <button class="btn-primary" id="btn-imp-again">Nueva ronda</button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAY: Al Revés -->
+    <section id="view-reves" class="view">
+      <header class="topbar play-topbar">
+        <button class="btn-icon" id="btn-rv-back" aria-label="Volver">&larr;</button>
+        <div class="play-meta">
+          <h2>Al Rev&eacute;s</h2>
+          <span class="counter">Graba &middot; escucha &middot; imita</span>
+        </div>
+        <span class="topbar-spacer"></span>
+      </header>
+      <div class="rv-stage">
+        <button type="button" class="rv-zone rv-zone--rec" id="rv-rec">
+          <span class="rv-step">1</span>
+          <span class="rv-icon" id="rv-rec-icon">🎙️</span>
+          <span class="rv-label" id="rv-rec-label">Grabar</span>
+          <span class="rv-sub" id="rv-rec-sub">Di una frase, un nombre o canta</span>
+        </button>
+        <button type="button" class="rv-zone rv-zone--play is-disabled" id="rv-play">
+          <span class="rv-step">2</span>
+          <span class="rv-icon" id="rv-play-icon">▶</span>
+          <span class="rv-label" id="rv-play-label">Escuchar al rev&eacute;s</span>
+          <span class="rv-sub" id="rv-play-sub">Primero graba algo arriba</span>
+        </button>
+        <div role="button" tabindex="0" class="rv-zone rv-zone--imit is-disabled" id="rv-imit">
+          <span class="rv-step">3</span>
+          <span class="rv-icon" id="rv-imit-icon">🦜</span>
+          <span class="rv-label" id="rv-imit-label">Imitar</span>
+          <span class="rv-sub" id="rv-imit-sub">Copia lo que o&iacute;ste al rev&eacute;s</span>
+          <button type="button" class="rv-replay" id="rv-imit-replay" hidden aria-label="Repetir imitación">▶</button>
         </div>
       </div>
     </section>
@@ -507,6 +540,6 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="js/app.js?v=68"></script>
+  <script src="js/app.js?v=69"></script>
 </body>
 </html>

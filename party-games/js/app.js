@@ -68,6 +68,17 @@
       pad: 3,
       noCards: true,
     },
+    reves: {
+      id: "reves",
+      name: "Al Revés",
+      short: "Graba, escúchalo al revés e imítalo",
+      icon: "assets/icon-reves.webp",
+      className: "reves",
+      count: 0,
+      path: "reves",
+      pad: 3,
+      noCards: true,
+    },
   };
 
   const RULES = {
@@ -247,6 +258,24 @@
       </ol>
       <p class="meta">Consejo: si das pistas muy claras ayudas al impostor; si son muy raras, pareces tú el impostor.</p>
     `,
+    reves: `
+      <p class="meta">1+ jugadores · lo que dure la risa · micrófono</p>
+      <h4>🎤 Cómo se juega</h4>
+      <ol>
+        <li>Alguien graba una frase, un nombre o un trozo de canción.</li>
+        <li>Se escucha <strong>al revés</strong>: suena a idioma alienígena.</li>
+        <li>Otro jugador intenta <strong>imitar</strong> ese sonido al revés lo mejor que pueda.</li>
+        <li>La app da la vuelta a su imitación: si lo ha hecho bien, ¡se oirá la frase original!</li>
+        <li>Variante: que el resto adivine qué frase era solo escuchándola al revés.</li>
+      </ol>
+      <h4>📱 En el móvil</h4>
+      <ol>
+        <li><strong>Arriba</strong>: pulsa para grabar y otra vez para parar.</li>
+        <li><strong>Centro</strong>: reproduce la grabación al revés tantas veces como quieras.</li>
+        <li><strong>Abajo</strong>: graba tu imitación; al parar se reproduce dada la vuelta. Vuelve a tocar ▶ para repetirla.</li>
+      </ol>
+      <p class="meta">Todo se procesa en tu móvil: no se sube ninguna grabación.</p>
+    `,
   };
 
   // ---------- state ----------
@@ -289,6 +318,7 @@
     wavelength: $("#view-wavelength"),
     fastfriends: $("#view-fastfriends"),
     impostor: $("#view-impostor"),
+    reves: $("#view-reves"),
   };
 
   function showView(name) {
@@ -1557,6 +1587,8 @@
       renderFastFriends();
     } else if (currentGameId === "impostor") {
       openImpostor();
+    } else if (currentGameId === "reves") {
+      openReves();
     } else {
       showView("play");
       renderPlay();
@@ -2247,6 +2279,195 @@
   }
 
   // ---------- wire UI ----------
+  // ---------- Al Revés (reverse audio) ----------
+  const reves = { ctx: null, rec: null, stream: null, recSlot: null, chunks: [],
+    buf: { orig: null, imit: null }, playing: null, t0: 0, tick: null };
+
+  function revesCtx() {
+    if (!reves.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      reves.ctx = new AC();
+    }
+    if (reves.ctx.state === "suspended") reves.ctx.resume();
+    return reves.ctx;
+  }
+
+  function revesFmt(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function revesReverse(buf) {
+    const ctx = revesCtx();
+    const out = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const src = buf.getChannelData(c);
+      const dst = out.getChannelData(c);
+      for (let i = 0, n = src.length; i < n; i++) dst[i] = src[n - 1 - i];
+    }
+    return out;
+  }
+
+  function revesStopPlay() {
+    if (reves.playing) {
+      try { reves.playing.src.onended = null; reves.playing.src.stop(); } catch (_) {}
+      reves.playing = null;
+    }
+    revesRender();
+  }
+
+  function revesPlay(slot) {
+    const buf = reves.buf[slot];
+    if (!buf) return;
+    const wasSame = reves.playing && reves.playing.slot === slot;
+    revesStopPlay();
+    if (wasSame) return; // toggle off
+    const ctx = revesCtx();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.onended = () => {
+      if (reves.playing && reves.playing.src === src) { reves.playing = null; revesRender(); }
+    };
+    reves.playing = { slot, src };
+    src.start();
+    revesRender();
+  }
+
+  async function revesStartRec(slot) {
+    revesStopPlay();
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      toast("Tu navegador no permite grabar audio", 2500);
+      return;
+    }
+    revesCtx(); // unlock audio on this tap (iOS)
+    try {
+      reves.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
+      });
+    } catch (e) {
+      toast("Sin permiso de micrófono. Actívalo en los ajustes del navegador.", 3000);
+      return;
+    }
+    const types = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"];
+    const mime = types.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+    reves.chunks = [];
+    reves.rec = mime ? new MediaRecorder(reves.stream, { mimeType: mime }) : new MediaRecorder(reves.stream);
+    reves.recSlot = slot;
+    reves.rec.ondataavailable = (e) => { if (e.data && e.data.size) reves.chunks.push(e.data); };
+    reves.rec.onstop = () => revesFinishRec(slot);
+    reves.rec.start();
+    reves.t0 = Date.now();
+    clearInterval(reves.tick);
+    reves.tick = setInterval(revesRender, 250);
+    revesRender();
+  }
+
+  function revesStopRec() {
+    if (reves.rec && reves.rec.state !== "inactive") reves.rec.stop();
+    clearInterval(reves.tick);
+  }
+
+  async function revesFinishRec(slot) {
+    const rec = reves.rec;
+    if (reves.stream) reves.stream.getTracks().forEach((t) => t.stop());
+    reves.stream = null;
+    reves.rec = null;
+    reves.recSlot = null;
+    const blob = new Blob(reves.chunks, { type: (rec && rec.mimeType) || "audio/webm" });
+    reves.chunks = [];
+    revesRender();
+    if (!blob.size) { toast("No se ha grabado nada", 2000); return; }
+    try {
+      const ab = await blob.arrayBuffer();
+      const ctx = revesCtx();
+      const decoded = await new Promise((res, rej) => {
+        const p = ctx.decodeAudioData(ab, res, rej);
+        if (p && p.then) p.then(res, rej);
+      });
+      reves.buf[slot] = revesReverse(decoded);
+      if (slot === "orig") reves.buf.imit = null; // nueva frase → imitación anterior ya no vale
+      revesRender();
+      if (slot === "imit") revesPlay("imit"); // como la app: al parar, suena dada la vuelta
+    } catch (e) {
+      toast("No se ha podido procesar el audio", 2500);
+    }
+  }
+
+  function revesRender() {
+    const recSlot = reves.recSlot;
+    const secs = recSlot ? (Date.now() - reves.t0) / 1000 : 0;
+    const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+    const tog = (id, cls, on) => { const el = $(id); if (el) el.classList.toggle(cls, !!on); };
+
+    // 1 · grabar
+    tog("#rv-rec", "is-rec", recSlot === "orig");
+    tog("#rv-rec", "is-disabled", recSlot === "imit");
+    set("#rv-rec-icon", recSlot === "orig" ? "⏹" : "🎙️");
+    set("#rv-rec-label", recSlot === "orig" ? "Parar" : reves.buf.orig ? "Grabar otra vez" : "Grabar");
+    set("#rv-rec-sub", recSlot === "orig" ? revesFmt(secs) : "Di una frase, un nombre o canta");
+
+    // 2 · al revés
+    const p1 = reves.playing && reves.playing.slot === "orig";
+    tog("#rv-play", "is-disabled", !reves.buf.orig || !!recSlot);
+    tog("#rv-play", "is-playing", p1);
+    set("#rv-play-icon", p1 ? "⏹" : "▶");
+    set("#rv-play-label", "Escuchar al revés");
+    set("#rv-play-sub", reves.buf.orig ? `${revesFmt(reves.buf.orig.duration)} · toca las veces que quieras` : "Primero graba algo arriba");
+
+    // 3 · imitar
+    const p2 = reves.playing && reves.playing.slot === "imit";
+    const imitRec = recSlot === "imit";
+    tog("#rv-imit", "is-disabled", !reves.buf.orig || recSlot === "orig");
+    tog("#rv-imit", "is-rec", imitRec);
+    set("#rv-imit-icon", imitRec ? "⏹" : "🦜");
+    set("#rv-imit-label", imitRec ? "Parar y dar la vuelta" : reves.buf.imit ? "Imitar otra vez" : "Imitar");
+    set("#rv-imit-sub", imitRec ? revesFmt(secs)
+      : reves.buf.imit ? "¿Suena como la frase original?" : "Copia lo que oíste al revés");
+    const rp = $("#rv-imit-replay");
+    if (rp) {
+      rp.hidden = !reves.buf.imit || imitRec;
+      rp.textContent = p2 ? "⏹" : "▶";
+      rp.classList.toggle("is-playing", p2);
+    }
+  }
+
+  function openReves() {
+    showView("reves");
+    revesRender();
+  }
+
+  function closeReves() {
+    revesStopRec();
+    revesStopPlay();
+    if (reves.stream) { reves.stream.getTracks().forEach((t) => t.stop()); reves.stream = null; }
+    currentGameId = null;
+    showView("home");
+  }
+
+  function wireReves() {
+    $("#btn-rv-back").addEventListener("click", closeReves);
+    $("#rv-rec").addEventListener("click", () => {
+      if (reves.recSlot === "orig") revesStopRec();
+      else if (!reves.recSlot) revesStartRec("orig");
+    });
+    $("#rv-play").addEventListener("click", () => {
+      if (!reves.recSlot && reves.buf.orig) revesPlay("orig");
+    });
+    $("#rv-imit").addEventListener("click", (e) => {
+      if (e.target && e.target.id === "rv-imit-replay") return;
+      if (reves.recSlot === "imit") revesStopRec();
+      else if (!reves.recSlot && reves.buf.orig) revesStartRec("imit");
+    });
+    $("#rv-imit-replay").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!reves.recSlot) revesPlay("imit");
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && reves.recSlot) revesStopRec();
+    });
+  }
+
   function wire() {
     $("#btn-rules-back").addEventListener("click", () => showView("home"));
     $("#btn-start").addEventListener("click", startGame);
@@ -2480,6 +2701,7 @@
   async function boot() {
     renderHome();
     wire();
+    wireReves();
 
     const saved = loadState();
     if (saved && Number.isFinite(saved.fastfriendsLives)) {
