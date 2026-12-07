@@ -2405,7 +2405,9 @@ Shrek, Bob Esponja, Harry Potter, Pikachu, Mario, Elsa, Goku`;
   }
   async function qsShareWhatsApp(c) {
     const url = await qsShareUrl(c);
-    const text = `¿Quién soy? · Lista «${c.name}» (${c.words.length} palabras). Ábrela y se carga sola:\n${url}`;
+    const list = c.words.join(", ");
+    const text = `¿Quién soy? · Lista «${c.name}» (${c.words.length} palabras):\n\n${list}\n\nÁbrela ya cargada en el juego:\n${url}`;
+    try { await navigator.clipboard.writeText(list); toast("Lista copiada (separada por comas)"); } catch (_) {}
     window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
   }
   function qsLoadQrLib() {
