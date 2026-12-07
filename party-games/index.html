@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=72" />
+  <link rel="stylesheet" href="css/styles.css?v=73" />
 </head>
 <body>
   <div id="app">
@@ -264,8 +264,40 @@
               <button type="button" class="btn-primary qs-go" id="btn-qs-numbers">Jugar</button>
             </div>
           </div>
+          <div class="qs-card qs-card--custom">
+            <div class="qs-card-head"><h3>✍️ Tus listas</h3><span class="qs-muted">guardadas en este m&oacute;vil</span></div>
+            <p class="qs-muted" id="qs-custom-empty">A&uacute;n no tienes listas. Crea una abajo o abre una que te compartan.</p>
+            <div class="qs-custom-list" id="qs-custom-list"></div>
+            <details class="qs-details">
+              <summary>➕ Crear lista personalizada</summary>
+              <ol class="qs-steps">
+                <li>Escribe el tema y copia el prompt.</li>
+                <li>P&eacute;galo en tu IA (ChatGPT, Gemini, Grok&hellip;).</li>
+                <li>Pega aqu&iacute; su respuesta y guarda.</li>
+              </ol>
+              <input type="text" id="qs-ai-topic" class="qs-input" placeholder="Tema (ej: personajes de Disney)" maxlength="60" />
+              <textarea id="qs-prompt" class="qs-textarea qs-textarea--prompt" readonly rows="6"></textarea>
+              <button type="button" class="btn-secondary qs-full" id="btn-qs-copy-prompt">📋 Copiar prompt</button>
+              <p class="qs-muted qs-example">Formato: palabras separadas por comas. Ejemplo:<br><code>Shrek, Bob Esponja, Harry Potter, Pikachu, Mario, Elsa, Goku</code></p>
+              <input type="text" id="qs-custom-name" class="qs-input" placeholder="Nombre de la lista (opcional)" maxlength="40" />
+              <textarea id="qs-custom-text" class="qs-textarea" rows="5" placeholder="Pega aqu&iacute; la lista separada por comas"></textarea>
+              <span class="qs-muted" id="qs-custom-count"></span>
+              <button type="button" class="btn-primary qs-full" id="btn-qs-save-custom">Guardar lista</button>
+            </details>
+          </div>
           <p class="qs-label">O un tema concreto</p>
           <div class="qs-topics" id="qs-topics"></div>
+        </div>
+      </div>
+      <div class="qs-qr" id="qs-qr" hidden>
+        <div class="qs-qr-box">
+          <p class="qs-qr-title" id="qs-qr-title"></p>
+          <div class="qs-qr-img" id="qs-qr-img"></div>
+          <p class="qs-muted">Esc&aacute;nealo con la c&aacute;mara: se abre la web con la lista cargada.</p>
+          <div class="qs-row">
+            <button type="button" class="btn-secondary qs-go" id="btn-qs-qr-copy">🔗 Copiar enlace</button>
+            <button type="button" class="btn-primary qs-go" id="btn-qs-qr-close">Cerrar</button>
+          </div>
         </div>
       </div>
       <div id="qs-play" class="qs-play" hidden>
@@ -588,6 +620,6 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="js/app.js?v=72"></script>
+  <script src="js/app.js?v=73"></script>
 </body>
 </html>

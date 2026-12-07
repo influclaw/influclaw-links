@@ -2311,7 +2311,185 @@
   // ---------- wire UI ----------
   // ---------- ¿Quién soy? (cada uno en su móvil) ----------
   const QS_KEY = "pg_quiensoy_v1";
-  const qs = { data: null, cfg: null, mode: null, bags: {}, last: null };
+  const qs = { data: null, cfg: null, mode: null, bags: {}, last: null, custom: [], pending: null };
+  const QS_CUSTOM_KEY = "pg_quiensoy_custom_v1";
+  const QS_PROMPT = (tema) => `Genera una lista de 100 elementos para el juego "¿Quién soy?" (el de ponerse un nombre en la frente y adivinarlo con preguntas de sí o no).
+
+TEMA: ${tema || "[escribe aquí el tema]"}
+
+Requisitos:
+- Que sean muy conocidos por gente joven en España.
+- Nombres cortos, en español cuando exista traducción.
+- Sin repetir y sin explicaciones.
+- Devuelve SOLO la lista en una sola línea, separada por comas, sin numerar, sin comillas y sin texto antes ni después.
+
+Ejemplo del formato exacto:
+Shrek, Bob Esponja, Harry Potter, Pikachu, Mario, Elsa, Goku`;
+
+  function qsLoadCustom() {
+    try { qs.custom = JSON.parse(localStorage.getItem(QS_CUSTOM_KEY) || "[]") || []; } catch (_) { qs.custom = []; }
+    if (!Array.isArray(qs.custom)) qs.custom = [];
+    qs.custom = qs.custom.filter((c) => c && c.id && Array.isArray(c.words) && c.words.length);
+  }
+  function qsSaveCustom() {
+    try { localStorage.setItem(QS_CUSTOM_KEY, JSON.stringify(qs.custom.slice(0, 30))); } catch (_) {
+      toast("No se ha podido guardar (memoria llena)", 2500);
+    }
+  }
+  function qsAll() {
+    const all = Object.assign({}, qs.data || {});
+    for (const c of qs.custom) all["c_" + c.id] = { name: c.name, icon: "✍️", words: c.words, custom: true };
+    return all;
+  }
+  function qsParseWords(text) {
+    const seen = new Set();
+    const out = [];
+    for (let w of String(text || "").split(/[,\n;\r\t]+/)) {
+      w = w.trim().replace(/^(\d+[.)-]|[-*•])\s*/, "").replace(/^["'«“]+|["'»”.]+$/g, "").trim();
+      if (!w || w.length > 60) continue;
+      const k = w.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(w);
+      if (out.length >= 500) break;
+    }
+    return out;
+  }
+  function qsAddCustom(name, words, opts = {}) {
+    name = (name || "").trim().slice(0, 40) || "Mi lista";
+    const sig = words.join("|").toLowerCase();
+    let ex = qs.custom.find((c) => c.name === name && c.words.join("|").toLowerCase() === sig);
+    if (ex) {
+      qs.custom = [ex, ...qs.custom.filter((c) => c !== ex)];
+    } else {
+      ex = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, words, ts: Date.now() };
+      qs.custom.unshift(ex);
+    }
+    qsSaveCustom();
+    return ex;
+  }
+
+  // ---- compartir: lista dentro del enlace (#qs=...) ----
+  function qsB64u(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function qsUnB64u(str) {
+    const bin = atob(str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function qsPipe(bytes, Stream) {
+    const st = new Blob([bytes]).stream().pipeThrough(new Stream("deflate-raw"));
+    return new Uint8Array(await new Response(st).arrayBuffer());
+  }
+  async function qsEncode(c) {
+    const raw = new TextEncoder().encode(JSON.stringify({ n: c.name, w: c.words }));
+    if (window.CompressionStream) {
+      try { return "z" + qsB64u(await qsPipe(raw, CompressionStream)); } catch (_) {}
+    }
+    return "j" + qsB64u(raw);
+  }
+  async function qsDecode(token) {
+    const kind = token[0];
+    let bytes = qsUnB64u(token.slice(1));
+    if (kind === "z") bytes = await qsPipe(bytes, DecompressionStream);
+    const o = JSON.parse(new TextDecoder().decode(bytes));
+    return { name: String(o.n || "Lista compartida"), words: qsParseWords((o.w || []).join(",")) };
+  }
+  async function qsShareUrl(c) {
+    const base = location.origin + location.pathname;
+    return `${base}#qs=${await qsEncode(c)}`;
+  }
+  async function qsShareWhatsApp(c) {
+    const url = await qsShareUrl(c);
+    const text = `¿Quién soy? · Lista «${c.name}» (${c.words.length} palabras). Ábrela y se carga sola:\n${url}`;
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  }
+  function qsLoadQrLib() {
+    if (window.qrcode) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const sc = document.createElement("script");
+      sc.src = "js/qrcode.js?v=1";
+      sc.onload = res;
+      sc.onerror = rej;
+      document.head.appendChild(sc);
+    });
+  }
+  async function qsShowQr(c) {
+    let url;
+    try {
+      await qsLoadQrLib();
+      url = await qsShareUrl(c);
+      const q = window.qrcode(0, url.length > 1200 ? "L" : "M");
+      q.addData(url, "Byte");
+      q.make();
+      $("#qs-qr-img").innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    } catch (e) {
+      toast("Lista demasiado larga para un QR: usa Compartir", 3000);
+      return;
+    }
+    $("#qs-qr-title").textContent = `«${c.name}» · ${c.words.length} palabras`;
+    $("#qs-qr").hidden = false;
+    $("#btn-qs-qr-copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(url); toast("Enlace copiado"); } catch (_) { toast("No se ha podido copiar"); }
+    };
+  }
+  async function qsCheckHash() {
+    const m = location.hash.match(/^#qs=([A-Za-z0-9_-]+)$/);
+    if (!m) return;
+    try {
+      const got = await qsDecode(m[1]);
+      if (!got.words.length) throw new Error("vacía");
+      history.replaceState(null, "", location.pathname + location.search);
+      if (!qs.cfg) qsLoadCfg();
+      qsLoadCustom();
+      const c = qsAddCustom(got.name, got.words);
+      qs.pending = c.id;
+      currentGameId = "quiensoy";
+      await openQuienSoy();
+      toast(`Lista «${c.name}» cargada (${c.words.length})`, 2600);
+    } catch (_) {
+      toast("El enlace de la lista no es válido", 2500);
+    }
+  }
+
+  function qsRenderCustom() {
+    const box = $("#qs-custom-list");
+    box.innerHTML = "";
+    $("#qs-custom-empty").hidden = qs.custom.length > 0;
+    for (const c of qs.custom) {
+      const row = document.createElement("div");
+      row.className = "qs-crow" + (qs.pending === c.id ? " is-new" : "");
+      row.innerHTML = `
+        <button type="button" class="qs-crow-main" data-a="play">
+          <span class="qs-crow-name"></span><span class="qs-crow-n">${c.words.length} palabras</span>
+        </button>
+        <div class="qs-crow-actions">
+          <button type="button" class="qs-ibtn" data-a="wa" aria-label="Compartir por WhatsApp">📤</button>
+          <button type="button" class="qs-ibtn" data-a="qr" aria-label="Ver QR">🔳</button>
+          <button type="button" class="qs-ibtn" data-a="del" aria-label="Borrar">🗑️</button>
+        </div>`;
+      row.querySelector(".qs-crow-name").textContent = c.name;
+      row.addEventListener("click", (e) => {
+        const a = e.target.closest("[data-a]");
+        if (!a) return;
+        const act = a.dataset.a;
+        if (act === "play") qsStart({ type: "topic", key: "c_" + c.id });
+        else if (act === "wa") qsShareWhatsApp(c);
+        else if (act === "qr") qsShowQr(c);
+        else if (act === "del") {
+          if (!confirm(`¿Borrar la lista «${c.name}»?`)) return;
+          qs.custom = qs.custom.filter((x) => x !== c);
+          qsSaveCustom();
+          qsRenderSetup();
+        }
+      });
+      box.appendChild(row);
+    }
+  }
 
   function qsLoadCfg() {
     let c = {};
@@ -2348,7 +2526,8 @@
     const rnd = $("#qs-random-list");
     list.innerHTML = "";
     rnd.innerHTML = "";
-    for (const [key, t] of Object.entries(qs.data)) {
+    qsRenderCustom();
+    for (const [key, t] of Object.entries(qsAll())) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "qs-topic";
@@ -2374,11 +2553,13 @@
     qsRenderRandomCount();
   }
   function qsRandomKeys() {
-    return Object.keys(qs.data).filter((k) => !qs.cfg.off.includes(k));
+    const all = qsAll();
+    return Object.keys(all).filter((k) => !qs.cfg.off.includes(k));
   }
   function qsRenderRandomCount() {
     const keys = qsRandomKeys();
-    const n = keys.reduce((a, k) => a + qs.data[k].words.length, 0);
+    const all = qsAll();
+    const n = keys.reduce((a, k) => a + all[k].words.length, 0);
     $("#qs-random-count").textContent = `${keys.length} temas · ${n} palabras`;
     $("#btn-qs-random").disabled = keys.length === 0;
   }
@@ -2400,7 +2581,8 @@
     }
     const keys = mode.type === "topic" ? [mode.key] : qsRandomKeys();
     const out = [];
-    for (const k of keys) for (const w of qs.data[k].words) out.push({ w, k });
+    const all = qsAll();
+    for (const k of keys) if (all[k]) for (const w of all[k].words) out.push({ w, k });
     return qsShuffle(out);
   }
   function qsNext() {
@@ -2430,7 +2612,7 @@
     el.textContent = word;
     const tag = $("#qs-tag");
     if (mode.type === "numbers") tag.textContent = `🔢 ${mode.min}–${mode.max}`;
-    else if (topic) tag.textContent = `${qs.data[topic].icon} ${qs.data[topic].name}`;
+    else if (topic) { const t = qsAll()[topic]; tag.textContent = t ? `${t.icon} ${t.name}` : ""; }
     else tag.textContent = "";
     qsFit();
   }
@@ -2482,6 +2664,7 @@
 
   async function openQuienSoy() {
     if (!qs.cfg) qsLoadCfg();
+    qsLoadCustom();
     showView("quiensoy");
     $("#qs-play").hidden = true;
     $("#qs-setup").hidden = false;
@@ -2506,8 +2689,34 @@
       qsStart({ type: "numbers", min: a, max: b });
     });
     $("#btn-qs-all").addEventListener("click", () => { qs.cfg.off = []; qsSaveCfg(); qsRenderSetup(); });
-    $("#btn-qs-none").addEventListener("click", () => { qs.cfg.off = Object.keys(qs.data || {}); qsSaveCfg(); qsRenderSetup(); });
+    $("#btn-qs-none").addEventListener("click", () => { qs.cfg.off = Object.keys(qsAll()); qsSaveCfg(); qsRenderSetup(); });
     $("#btn-qs-next").addEventListener("click", qsNext);
+    const promptBox = $("#qs-prompt");
+    const syncPrompt = () => { promptBox.value = QS_PROMPT($("#qs-ai-topic").value.trim()); };
+    syncPrompt();
+    $("#qs-ai-topic").addEventListener("input", syncPrompt);
+    $("#btn-qs-copy-prompt").addEventListener("click", async () => {
+      syncPrompt();
+      try { await navigator.clipboard.writeText(promptBox.value); toast("Prompt copiado · pégalo en tu IA"); }
+      catch (_) { promptBox.select(); document.execCommand && document.execCommand("copy"); toast("Prompt copiado"); }
+    });
+    $("#btn-qs-save-custom").addEventListener("click", () => {
+      const words = qsParseWords($("#qs-custom-text").value);
+      if (words.length < 3) { toast("Pon al menos 3 palabras separadas por comas", 2500); return; }
+      const name = $("#qs-custom-name").value || $("#qs-ai-topic").value;
+      const c = qsAddCustom(name, words);
+      qs.pending = c.id;
+      $("#qs-custom-text").value = "";
+      $("#qs-custom-name").value = "";
+      qsRenderSetup();
+      toast(`Guardada «${c.name}» (${words.length})`);
+    });
+    $("#qs-custom-text").addEventListener("input", () => {
+      const n = qsParseWords($("#qs-custom-text").value).length;
+      $("#qs-custom-count").textContent = n ? `${n} palabras detectadas` : "";
+    });
+    $("#btn-qs-qr-close").addEventListener("click", () => { $("#qs-qr").hidden = true; });
+    $("#qs-qr").addEventListener("click", (e) => { if (e.target.id === "qs-qr") $("#qs-qr").hidden = true; });
     $("#btn-qs-exit").addEventListener("click", qsStop);
     window.addEventListener("resize", () => { if (qs.mode) qsFit(); });
     if (screen.orientation && screen.orientation.addEventListener) {
@@ -3246,6 +3455,7 @@
     }
 
     showView("home");
+    qsCheckHash();
   }
 
   boot();

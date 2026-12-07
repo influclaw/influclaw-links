@@ -2223,13 +2223,13 @@ html, body {
 .game-card.quiensoy { border-color: rgba(250, 204, 21, 0.5); }
 #view-quiensoy { padding-left: 0; padding-right: 0; }
 .qs-setup { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 0 16px; }
-.qs-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 0 24px; }
+.qs-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; padding: 8px 0 24px; }
 .qs-card { background: var(--bg-card); border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
 .qs-card--random { border-color: rgba(250, 204, 21, 0.4); }
 .qs-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .qs-card-head h3 { margin: 0; font-family: "Nunito", var(--font); font-weight: 900; font-size: 1.15rem; }
 .qs-muted { color: var(--muted); font-size: 0.8rem; }
-.qs-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 12px; }
+.qs-checks { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px 10px; margin-bottom: 12px; }
 .qs-check { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; padding: 4px 0; }
 .qs-check input { width: 18px; height: 18px; accent-color: #facc15; flex-shrink: 0; }
 .qs-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -2238,11 +2238,11 @@ html, body {
 .qs-range label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.9rem; }
 .qs-range input { width: 84px; padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); background: var(--bg-elevated); color: var(--text); font-size: 1rem; font-weight: 800; }
 .qs-label { color: var(--muted); font-size: 0.85rem; margin: 16px 4px 8px; font-weight: 700; }
-.qs-topics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.qs-topic { display: flex; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); background: var(--bg-card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.qs-topics { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.qs-topic { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); background: var(--bg-card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .qs-topic:active { transform: scale(0.98); }
 .qs-topic-icon { font-size: 1.3rem; }
-.qs-topic-name { flex: 1; font-weight: 800; font-size: 0.88rem; line-height: 1.15; }
+.qs-topic-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 800; font-size: 0.88rem; line-height: 1.15; }
 .qs-topic-n { color: var(--muted); font-size: 0.72rem; }
 
 .qs-play { position: fixed; inset: 0; z-index: 50; background: #0f0f14; }
@@ -2261,3 +2261,30 @@ html, body {
 .qs-exit { position: absolute; top: 10px; right: 14px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,0.1); color: var(--text); font-size: 1.2rem; cursor: pointer; }
 .qs-next { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 12px 34px; border-radius: 999px; border: none; background: #facc15; color: #0f0f14; font-family: "Nunito", var(--font); font-weight: 900; font-size: 1.1rem; cursor: pointer; }
 .qs-next:active { transform: translateX(-50%) scale(0.96); }
+
+html, body { overflow-x: hidden; max-width: 100%; }
+.qs-check span { min-width: 0; overflow-wrap: anywhere; }
+.qs-card--custom { border-color: rgba(124, 92, 255, 0.4); }
+.qs-custom-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.qs-crow { display: flex; align-items: center; gap: 6px; background: var(--bg-elevated); border-radius: 12px; padding: 6px; border: 1px solid transparent; }
+.qs-crow.is-new { border-color: #facc15; }
+.qs-crow-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: none; border: none; color: var(--text); font: inherit; text-align: left; padding: 6px 8px; cursor: pointer; }
+.qs-crow-name { font-weight: 800; font-size: 0.95rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-crow-name::before { content: "▶ "; color: #facc15; }
+.qs-crow-n { color: var(--muted); font-size: 0.75rem; }
+.qs-crow-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.qs-ibtn { width: 38px; height: 38px; border-radius: 10px; border: none; background: rgba(255,255,255,0.07); font-size: 1rem; cursor: pointer; }
+.qs-details summary { cursor: pointer; font-weight: 800; padding: 8px 2px; color: var(--text); }
+.qs-details[open] summary { margin-bottom: 8px; }
+.qs-steps { margin: 0 0 10px; padding-left: 20px; color: var(--muted); font-size: 0.85rem; }
+.qs-input, .qs-textarea { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 16px; }
+.qs-textarea { resize: vertical; min-height: 90px; }
+.qs-textarea--prompt { font-size: 13px; color: var(--muted); }
+.qs-full { width: 100%; margin-bottom: 10px; }
+.qs-example code { display: inline-block; margin-top: 4px; color: var(--text); background: rgba(255,255,255,0.06); padding: 4px 6px; border-radius: 6px; font-size: 0.8rem; white-space: normal; word-break: break-word; }
+.qs-qr { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.qs-qr[hidden] { display: none; }
+.qs-qr-box { background: var(--bg-card); border-radius: var(--radius); padding: 16px; width: min(92vw, 380px); text-align: center; }
+.qs-qr-title { font-weight: 900; margin: 0 0 10px; }
+.qs-qr-img { background: #fff; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+.qs-qr-img svg { width: 100%; height: auto; display: block; }
